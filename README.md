@@ -12,9 +12,9 @@
 
 </br>
 
-<img align="left" alt="itsLays" target="_blank" width="25px" src="https://raw.githubusercontent.com/anuraghazra/anuraghazra/master/assets/discord-round.svg"/> Lays#1000
+<img align="left" alt="itsLays" target="_blank" width="25px" src="https://raw.githubusercontent.com/anuraghazra/anuraghazra/master/assets/discord-round.svg"/> laysxd
 
-</br><img align="left" alt="itsLays" target="_blank" width="25px" src="https://raw.githubusercontent.com/anuraghazra/anuraghazra/master/assets/twitter.svg"/> NYV_Lays
+</br><img align="left" alt="itsLays" target="_blank" width="25px" src="https://raw.githubusercontent.com/anuraghazra/anuraghazra/master/assets/twitter.svg"/> lol_lays
 
 </br>
 
