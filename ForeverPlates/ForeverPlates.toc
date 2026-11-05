@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: ForeverPlates
+## Notes: Plater-style enemy and friendly nameplates with a threat % above the health bar, plus hidden empty action bar slots, for WoW: Forever.
+## Author: itsLays
+## Version: 1.12.1
+## SavedVariables: ForeverPlatesDB
+## IconTexture: Interface\AddOns\ForeverPlates\media\icon
+
+ForeverPlates.lua
+Config.lua
+ActionBars.lua
