@@ -1359,10 +1359,45 @@ local function FindPlate(unit)
     end
 end
 
+-- Ore nodes, herbs, chairs and other objects you can interact with also get a
+-- nameplate in modern WoW. They aren't creatures, so they keep the game's own
+-- label instead of a health bar.
+local function IsObjectPlate(unit)
+    local function yes(fn, ...)
+        if type(fn) ~= "function" then return false end
+        local ok, v = pcall(fn, ...)
+        return ok and not issecret(v) and v and true or false
+    end
+    if yes(UnitIsGameObject, unit) then return true end
+    if yes(UnitNameplateShowsWidgetsOnly, unit) then return true end
+    if yes(UnitIsUnit, unit, "softinteract") and not yes(UnitIsPlayer, unit) then
+        local okA, attackable = pcall(UnitCanAttack, "player", unit)
+        local okF, friend = pcall(UnitIsFriend, "player", unit)
+        if not ((okA and not issecret(attackable) and attackable) or (okF and not issecret(friend) and friend)) then
+            return true
+        end
+    end
+    -- no health at all: not a creature
+    local okM, maxHP = pcall(UnitHealthMax, unit)
+    if okM and not issecret(maxHP) and (maxHP == nil or maxHP == 0) then return true end
+    return false
+end
+ns.IsObjectPlate = IsObjectPlate
+
 local function OnPlateAdded(unit)
     local plate = FindPlate(unit)
     if not plate then
         ns.Debug(unit, "added, but no nameplate frame was found")
+        return
+    end
+    if IsObjectPlate(unit) then
+        ns.Debug(unit, "added: object (ore, herb, chair...), left as the game's")
+        if plates[plate] then
+            ReturnGameAuras(plates[plate])
+            ReturnRaidFrame(plates[plate])
+            plates[plate]:Hide(); plates[plate].unit = nil
+        end
+        ShowBlizzard(plate)
         return
     end
     local enemy = IsEnemy(unit)
@@ -1418,6 +1453,9 @@ local function OnPlateAdded(unit)
     for event in pairs(UNIT_EVENTS) do
         pcall(f.RegisterUnitEvent, f, event, unit)
     end
+    -- start empty so a reused plate never keeps the last unit's health
+    f.health:SetMinMaxValues(0, 1)
+    f.health:SetValue(0)
     f:Show() -- before the updates, so a failing part never leaves the plate hidden
     HideBlizzard(plate)
     pcall(BorrowGameAuras, f, plate)

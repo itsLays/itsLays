@@ -14,6 +14,7 @@ Plater-style enemy nameplates for **WoW: Forever** (interface 16001), with a **t
 - Buffs and debuffs, Plater style: the game's own icons with countdowns, debuffs above the bar on the right and buffs on the left (each side can be changed), on enemies and allies. The game's friendly nameplates don't show buffs, so on allies ForeverPlates draws its own buff icons (all buffs or only the ones you cast; can be switched off separately)
 - Cast bar under the health bar (grey when the cast can't be interrupted)
 - Mobs tagged by someone outside your group turn grey, so you don't waste time on a mob you won't get credit for (works even when Forever hides the tag)
+- Ore nodes, herbs, chairs and other objects keep the game's own label, with no health bar
 - Raid target markers (the game's own marker is moved onto the bar when Forever hides which marker a unit has)
 - Shows nameplates on every enemy in range, not just your target (turns on the game's "Always Show Nameplates")
 - Optionally hide nameplates on enemy players, so only mobs get them
