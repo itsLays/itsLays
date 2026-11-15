@@ -119,6 +119,7 @@ ns.DEFAULTS = {
     -- Visibility
     alwaysShowPlates = true, -- turns on the game's "Always Show Nameplates"
     showEnemyPlayers = true, -- off: no nameplates on enemy players, only mobs
+    colorTotems = true,    -- own bar colour for totems
     greyTapped = true,     -- grey bar when someone outside your group has the tag
     -- Friendly
     styleFriendly = true,       -- ForeverPlates bars on friendly players/NPCs
@@ -144,6 +145,7 @@ ns.DEFAULTS = {
         neutral    = { 0.95, 0.85, 0.10 },
         friendly   = { 0.20, 0.80, 0.20 },
         tapped     = { 0.50, 0.50, 0.50 },
+        totem      = { 0.10, 0.80, 0.70 },
         dpsWarn    = { 1.00, 0.55, 0.00 }, -- you're above the tank, about to pull
         dpsAggro   = { 0.60, 0.40, 1.00 }, -- you have aggro
         tankSolid  = { 0.25, 0.55, 1.00 }, -- securely tanking
@@ -792,7 +794,21 @@ end
 -- Updates
 --------------------------------------------------------------------------------
 
+-- Totems are their own creature type (id 11). The name is localized, so ask the
+-- game for it, with the English name as a fallback.
+local TOTEM_NAME
+local function IsTotem(unit)
+    if not TOTEM_NAME then
+        local ok, info = pcall(function() return C_CreatureInfo.GetCreatureTypeInfo(11) end)
+        TOTEM_NAME = ok and type(info) == "table" and info.name or "Totem"
+    end
+    local ok, t = pcall(UnitCreatureType, unit)
+    return ok and not issecret(t) and (t == TOTEM_NAME or t == "Totem") or false
+end
+ns.IsTotem = IsTotem
+
 local function ReactionColor(unit, friendly)
+    if db.colorTotems and IsTotem(unit) then return C("totem") end
     local ok, r, g, b = pcall(function()
         local tapped = UnitIsTapDenied(unit)
         if db.greyTapped and not issecret(tapped) and tapped then return C("tapped") end
@@ -933,6 +949,11 @@ end
 
 local function UpdateThreat(f)
     local unit = f.unit
+    if db.colorTotems and IsTotem(unit) then -- totems: their own colour, no threat tint
+        f.threat:Hide()
+        f.health:SetStatusBarColor(C("totem"))
+        return
+    end
     if f.friendly then -- no threat on allies; just class/reaction colour
         f.threat:Hide()
         f.health:SetStatusBarColor(ReactionColor(unit, true))

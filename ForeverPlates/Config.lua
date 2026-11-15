@@ -355,6 +355,8 @@ local PAGES = {
         Swatch(p, "Neutral", "neutral", 2)
         Swatch(p, "Friendly", "friendly", 2)
         Swatch(p, "Tapped by someone else", "tapped", 2)
+        Swatch(p, "Totems", "totem", 2)
+        Check(p, "Colour totems", "colorTotems", 2)
         Check(p, "Grey when someone else has the tag", "greyTapped", 2)
     end },
     { name = "Target", build = function(p)
