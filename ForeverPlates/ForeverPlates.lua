@@ -803,7 +803,14 @@ local function IsTotem(unit)
         TOTEM_NAME = ok and type(info) == "table" and info.name or "Totem"
     end
     local ok, t = pcall(UnitCreatureType, unit)
-    return ok and not issecret(t) and (t == TOTEM_NAME or t == "Totem") or false
+    if ok and not issecret(t) and (t == TOTEM_NAME or t == "Totem") then return true end
+    -- Mob "wards" (Healing Ward, ...) act like totems but often aren't typed as one
+    local okN, name = pcall(UnitName, unit)
+    if okN and type(name) == "string" and not issecret(name) then
+        local lower = name:lower()
+        if lower:find("ward$") or lower:find(" ward ") or lower:find("totem") then return true end
+    end
+    return false
 end
 ns.IsTotem = IsTotem
 

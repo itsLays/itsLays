@@ -34,7 +34,7 @@ Type `/fp` to open the settings window (it's also under Esc > Options > AddOns).
 | Tab | What you can change |
 |---|---|
 | General | Scale, width, height, bar texture, nameplate font, text outline, font size, always show enemy nameplates, nameplates on enemy players |
-| Health | Show name, show level, level colour, last names (follow game / always / never), health text format, hostile/neutral/friendly/tapped colours, grey when someone else has the tag, totem colour (on/off) |
+| Health | Show name, show level, level colour, last names (follow game / always / never), health text format, hostile/neutral/friendly/tapped colours, grey when someone else has the tag, totem colour for totems and mob wards (on/off) |
 | Target | Border, arrows, border colour, target size boost, fade other nameplates |
 | Threat | Show threat %, position (left/centre/right), text size, threat colours on/off, colour mode, all threat colours |
 | Buffs & debuffs | Show debuffs, which icons (the game's own, or ForeverPlates' own), debuff side, how many, icon size, countdown size, stack count; show buffs on enemies, show buffs on allies, buff side, ally buffs: all or only yours |
