@@ -34,7 +34,7 @@ Type `/fp` to open the settings window (it's also under Esc > Options > AddOns).
 | Tab | What you can change |
 |---|---|
 | General | Scale, width, height, bar texture, nameplate font, text outline, font size, always show enemy nameplates, nameplates on enemy players |
-| Health | Show name, show level, level colour, last names (follow game / always / never), health text format, hostile/neutral/friendly/tapped colours, grey when someone else has the tag, totem colour for totems and mob wards (on/off) |
+| Health | Show name, show level, level colour, last names (follow game / always / never), health text format, hostile/neutral/friendly/tapped colours, grey when someone else has the tag, totem colour for totems and mob wards (on/off). In dungeons the game can hide a mob's name, so any ward ForeverPlates has spotted once is remembered; `/fp totem` marks one by hand |
 | Target | Border, arrows, border colour, target size boost, fade other nameplates |
 | Threat | Show threat %, position (left/centre/right), text size, threat colours on/off, colour mode, all threat colours |
 | Buffs & debuffs | Show debuffs, which icons (the game's own, or ForeverPlates' own), debuff side, how many, icon size, countdown size, stack count; show buffs on enemies, show buffs on allies, buff side, ally buffs: all or only yours |
@@ -58,7 +58,7 @@ The bundled fonts are in `media/fonts` and are all licensed under the SIL Open F
 
 **Reset all settings** (click twice) puts everything back to the default look.
 
-Shortcuts: `/fp scale 1.2`, `/fp role auto|tank|dps`, `/fp threat`, `/fp colors`, `/fp reset`, `/fp help`, `/fp debug` (prints what happens to each nameplate), `/fp report` (one-shot diagnostics, also saved to `WTF/Account/<account>/SavedVariables/ForeverPlates.lua` after a `/reload`).
+Shortcuts: `/fp scale 1.2`, `/fp role auto|tank|dps`, `/fp threat`, `/fp colors`, `/fp reset`, `/fp totem` (target a mob to make it use, or stop using, the totem colour), `/fp help`, `/fp debug` (prints what happens to each nameplate), `/fp report` (one-shot diagnostics, also saved to `WTF/Account/<account>/SavedVariables/ForeverPlates.lua` after a `/reload`).
 
 ## Note on Forever's API
 Forever uses Midnight's restricted addon API, so enemy health, threat, aura and cast values can come back to addons as *secret values*. ForeverPlates passes those straight to the game's widgets, which can still display them. The addon code never does math or comparisons on them. Forever also blocks addons from reading enemy debuffs in combat, so by default ForeverPlates moves the game's own debuff icons onto its bar (Debuffs > Debuff icons: "Game's own"). The size and count settings only apply to ForeverPlates' own icons. Forever hides the threat status too, so ForeverPlates hands it to the game's own colour curves, which turn a hidden value into a colour; if those aren't available it falls back to an "I have aggro / I don't" colour. `/fp report` shows which values are hidden and which colour helpers exist.

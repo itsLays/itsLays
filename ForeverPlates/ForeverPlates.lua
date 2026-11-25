@@ -796,21 +796,81 @@ end
 
 -- Totems are their own creature type (id 11). The name is localized, so ask the
 -- game for it, with the English name as a fallback.
+-- In dungeons Forever can hide a mob's name and type from addons, so several
+-- sources are tried, and any mob found to be a totem/ward is remembered by its
+-- NPC id (saved between sessions) so it is still recognised when everything is hidden.
 local TOTEM_NAME
-local function IsTotem(unit)
-    if not TOTEM_NAME then
-        local ok, info = pcall(function() return C_CreatureInfo.GetCreatureTypeInfo(11) end)
-        TOTEM_NAME = ok and type(info) == "table" and info.name or "Totem"
-    end
+local function readable(v) return v ~= nil and not issecret(v) end
+
+local function LooksLikeTotem(text)
+    if type(text) ~= "string" or issecret(text) or text == "" then return false end
+    local lower = text:lower()
+    return lower == (TOTEM_NAME or "totem"):lower() or lower == "totem"
+        or lower:find("ward$") ~= nil or lower:find(" ward ") ~= nil or lower:find("totem") ~= nil
+end
+
+local function NpcID(unit)
+    local ok, guid = pcall(UnitGUID, unit)
+    if not ok or not readable(guid) or type(guid) ~= "string" then return nil end
+    local kind, _, _, _, _, id = strsplit("-", guid)
+    if kind == "Creature" or kind == "Vehicle" then return tonumber(id) end
+end
+ns.NpcID = NpcID
+
+local function DetectTotem(unit)
     local ok, t = pcall(UnitCreatureType, unit)
-    if ok and not issecret(t) and (t == TOTEM_NAME or t == "Totem") then return true end
+    if ok and readable(t) and (t == TOTEM_NAME or t == "Totem") then return true end
     -- Mob "wards" (Healing Ward, ...) act like totems but often aren't typed as one
     local okN, name = pcall(UnitName, unit)
-    if okN and type(name) == "string" and not issecret(name) then
-        local lower = name:lower()
-        if lower:find("ward$") or lower:find(" ward ") or lower:find("totem") then return true end
+    if okN and LooksLikeTotem(name) then return true end
+    -- the game's own nameplate text
+    local okP, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    local fs = okP and type(plate) == "table" and type(plate.UnitFrame) == "table" and plate.UnitFrame.name
+    if type(fs) == "table" and type(fs.GetText) == "function" then
+        local okT, text = pcall(fs.GetText, fs)
+        if okT and LooksLikeTotem(text) then return true end
+    end
+    -- tooltip lines (name, and "Totem" as the creature type line)
+    if C_TooltipInfo and C_TooltipInfo.GetUnit then
+        local okI, info = pcall(C_TooltipInfo.GetUnit, unit)
+        if okI and type(info) == "table" and readable(info.lines) and type(info.lines) == "table" then
+            for i = 1, math.min(#info.lines, 4) do
+                local line = info.lines[i]
+                local okL, left = pcall(function() return line.leftText end)
+                if okL and LooksLikeTotem(left) then return true end
+            end
+        end
     end
     return false
+end
+
+local totemCache = {} -- unit token -> { yes, recheckAt }; cleared when a plate is added
+ns.totemCache = totemCache
+
+local function IsTotem(unit)
+    local now = GetTime and GetTime() or 0
+    local c = totemCache[unit]
+    if c and now < c[2] then return c[1] end
+    local yes = ns.CheckTotem(unit)
+    totemCache[unit] = { yes, now + (yes and 30 or 2) }
+    return yes
+end
+
+function ns.CheckTotem(unit)
+    if not TOTEM_NAME then
+        local ok, info = pcall(function() return C_CreatureInfo.GetCreatureTypeInfo(11) end)
+        TOTEM_NAME = ok and type(info) == "table" and readable(info.name) and info.name or "Totem"
+    end
+    local id = NpcID(unit)
+    local known = id and db.totemNPCs and db.totemNPCs[id]
+    if known ~= nil then return known end
+    local okD, yes = pcall(DetectTotem, unit)
+    yes = okD and yes or false
+    if yes and id then
+        db.totemNPCs = db.totemNPCs or {}
+        db.totemNPCs[id] = true
+    end
+    return yes
 end
 ns.IsTotem = IsTotem
 
@@ -1413,6 +1473,7 @@ end
 ns.IsObjectPlate = IsObjectPlate
 
 local function OnPlateAdded(unit)
+    ns.totemCache[unit] = nil
     local plate = FindPlate(unit)
     if not plate then
         ns.Debug(unit, "added, but no nameplate frame was found")
@@ -1572,6 +1633,18 @@ function ns.Report()
     out("target threat:", okT and ("tanking=" .. kind(tk) .. " status=" .. kind(st) .. " pct=" .. kind(sc)) or ("ERR " .. tostring(tk)),
         "| tank role:", IsTankRole(), "| colour curve:", C_CurveUtil and C_CurveUtil.CreateColorCurve ~= nil,
         "| bool colour:", C_CurveUtil and C_CurveUtil.EvaluateColorFromBoolean ~= nil)
+
+    -- Totem detection on the target: which sources Forever hides
+    do
+        local function k(fn, ...)
+            local okK, v = pcall(fn, ...)
+            if not okK then return "ERR" end
+            return issecret(v) and "secret" or tostring(v)
+        end
+        out("target totem check:", "type", k(UnitCreatureType, "target"), "| name", k(UnitName, "target"),
+            "| guid", k(UnitGUID, "target") ~= "secret" and "readable" or "secret",
+            "| npc id", tostring(NpcID("target")), "| counts as totem", tostring(IsTotem("target")))
+    end
 
     -- 2. Debuff access on the target
     if C_UnitAuras then
@@ -1811,11 +1884,22 @@ SlashCmdList.FOREVERPLATES = function(msg)
         db.debug = not db.debug
         print("|cff9966ffForeverPlates|r debug " .. (db.debug and "on: walk near some mobs, then screenshot the chat. /fp debug again to stop." or "off."))
         return
+    elseif cmd == "totem" then
+        local id = NpcID("target")
+        if not id then
+            print("|cff9966ffForeverPlates|r: target a mob first (the game hides this one's id).")
+            return
+        end
+        db.totemNPCs = db.totemNPCs or {}
+        db.totemNPCs[id] = not IsTotem("target")
+        wipe(totemCache)
+        print("|cff9966ffForeverPlates|r: your target " .. (db.totemNPCs[id] and "now counts as a totem." or "no longer counts as a totem."))
     elseif cmd == "reset" then
         ns.ResetDB()
     elseif cmd == "help" then
         print("|cff9966ffForeverPlates|r: /fp opens the settings menu. Shortcuts:")
         print("  /fp scale <0.5-2>, /fp role auto|tank|dps, /fp threat, /fp colors, /fp reset, /fp debug, /fp report")
+        print("  /fp totem: target a mob to make it use (or stop using) the totem colour")
         return
     else
         if ns.OpenConfig then ns.OpenConfig() end
