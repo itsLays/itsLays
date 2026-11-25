@@ -1718,7 +1718,7 @@ function ns.Report()
             return issecret(v) and "secret" or tostring(v)
         end
         out("target totem check:", "type", k(UnitCreatureType, "target"), "| name", k(UnitName, "target"),
-            "| guid", k(UnitGUID, "target") ~= "secret" and "readable" or "secret",
+            "| guid", (function() local g = k(UnitGUID, "target"); return (g == "secret" or g == "nil" or g == "ERR") and g or "readable" end)(),
             "| max hp", k(UnitHealthMax, "target"),
             "| npc id", tostring(NpcID("target")), "| counts as totem", tostring(IsTotem("target")),
             "| reaction", k(UnitReaction, "target", "player"), "| player", k(UnitIsPlayer, "target"))
