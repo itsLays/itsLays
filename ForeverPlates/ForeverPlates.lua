@@ -1047,16 +1047,18 @@ local function TotemTint(f)
     local tint = f.totemTint
     if not tint then return end
     tint:Hide()
+    f.tintState = "off"
     pcall(f.threat.SetAlpha, f.threat, 1)
     local limit = db.totemMaxHealth or 0
     if not db.colorTotems or limit <= 0 or f.friendly then return end
-    if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then return end
+    if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then f.tintState = "no colour curve"; return end
     local ok, maxHP = pcall(UnitHealthMax, f.unit)
-    if not ok or not issecret(maxHP) then return end -- readable values are handled by IsTotem
+    if not ok then f.tintState = "max hp error"; return end
+    if not issecret(maxHP) then f.tintState = "max hp readable: " .. tostring(maxHP); return end
     local okP, player = pcall(UnitIsPlayer, f.unit)
-    if okP and readable(player) and player then return end
+    if okP and readable(player) and player then f.tintState = "player"; return end
     local okR, reaction = pcall(UnitReaction, f.unit, "player")
-    if okR and readable(reaction) and reaction == 4 then return end
+    if okR and readable(reaction) and reaction == 4 then f.tintState = "neutral"; return end
     local r, g, b = C("totem")
     local key = string.format("%d|%.3f,%.3f,%.3f", limit, r, g, b)
     local curves = tintCurves[key]
@@ -1074,7 +1076,9 @@ local function TotemTint(f)
         }
         tintCurves[key] = curves
     end
-    if pcall(function() tint:SetVertexColor(curves.bar:Evaluate(maxHP):GetRGBA()) end) then
+    local okV, err = pcall(function() tint:SetVertexColor(curves.bar:Evaluate(maxHP):GetRGBA()) end)
+    f.tintState = okV and "tint applied" or ("tint error: " .. tostring(err))
+    if okV then
         tint:Show()
         pcall(function() f.threat:SetAlpha(select(4, curves.text:Evaluate(maxHP):GetRGBA())) end)
     end
@@ -1716,7 +1720,12 @@ function ns.Report()
         out("target totem check:", "type", k(UnitCreatureType, "target"), "| name", k(UnitName, "target"),
             "| guid", k(UnitGUID, "target") ~= "secret" and "readable" or "secret",
             "| max hp", k(UnitHealthMax, "target"),
-            "| npc id", tostring(NpcID("target")), "| counts as totem", tostring(IsTotem("target")))
+            "| npc id", tostring(NpcID("target")), "| counts as totem", tostring(IsTotem("target")),
+            "| reaction", k(UnitReaction, "target", "player"), "| player", k(UnitIsPlayer, "target"))
+        local okTP, tp = pcall(C_NamePlate.GetNamePlateForUnit, "target")
+        local tf = okTP and tp and plates[tp]
+        out("target totem tint:", tf and tostring(tf.tintState) or "no ForeverPlates plate",
+            "| colour totems", tostring(db.colorTotems), "| max hp limit", tostring(db.totemMaxHealth))
     end
 
     -- 2. Debuff access on the target
