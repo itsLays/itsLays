@@ -120,6 +120,7 @@ ns.DEFAULTS = {
     alwaysShowPlates = true, -- turns on the game's "Always Show Nameplates"
     showEnemyPlayers = true, -- off: no nameplates on enemy players, only mobs
     colorTotems = true,    -- own bar colour for totems
+    totemMaxHealth = 30,   -- mobs with this much max health or less count as totems (0 = off)
     greyTapped = true,     -- grey bar when someone outside your group has the tag
     -- Friendly
     styleFriendly = true,       -- ForeverPlates bars on friendly players/NPCs
@@ -625,6 +626,13 @@ function ns.CreatePlateFrame(parent)
     f.threat = NewText(f, "LEFT")
     f.threat:Hide()
 
+    -- Totem tint: drawn over the health fill when the game hides a mob's max health
+    -- but a colour curve says it's low enough to be a totem (see TotemTint)
+    f.totemTint = hp:CreateTexture(nil, "ARTWORK", nil, 7)
+    f.totemTint:SetTexture(FLAT)
+    f.totemTint:SetAllPoints(hp:GetStatusBarTexture())
+    f.totemTint:Hide()
+
     f.raid = hp:CreateTexture(nil, "OVERLAY")
     f.raid:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
     f.raid:Hide()
@@ -722,6 +730,11 @@ function ns.ApplyLayout(f)
     f:SetSize(w, h)
     hp:SetSize(w, h)
     hp:SetStatusBarTexture(tex)
+    if f.totemTint then
+        f.totemTint:SetTexture(tex)
+        f.totemTint:ClearAllPoints()
+        f.totemTint:SetAllPoints(hp:GetStatusBarTexture())
+    end
 
     -- Text boxes span the bar's full height so the text is centred vertically
     SetFontStyle(f.name, fs)
@@ -829,6 +842,18 @@ local function DetectTotem(unit)
     if type(fs) == "table" and type(fs.GetText) == "function" then
         local okT, text = pcall(fs.GetText, fs)
         if okT and LooksLikeTotem(text) then return true end
+    end
+    -- very low max health (totems have a handful of hit points); not players or neutral critters
+    local limit = db.totemMaxHealth or 0
+    if limit > 0 then
+        local okM, maxHP = pcall(UnitHealthMax, unit)
+        local okP, player = pcall(UnitIsPlayer, unit)
+        local okR, reaction = pcall(UnitReaction, unit, "player")
+        if okM and readable(maxHP) and maxHP > 0 and maxHP <= limit
+            and not (okP and readable(player) and player)
+            and not (okR and readable(reaction) and reaction == 4) then
+            return true
+        end
     end
     -- tooltip lines (name, and "Totem" as the creature type line)
     if C_TooltipInfo and C_TooltipInfo.GetUnit then
@@ -1014,7 +1039,54 @@ local function PaintBar(f, color)
     return ok
 end
 
+-- When the game hides a mob's max health, a colour curve still turns it into
+-- "totem colour" (low) or "see-through" (high); that tint is laid over the bar,
+-- and a second curve hides the threat % on totems.
+local tintCurves = {}
+local function TotemTint(f)
+    local tint = f.totemTint
+    if not tint then return end
+    tint:Hide()
+    pcall(f.threat.SetAlpha, f.threat, 1)
+    local limit = db.totemMaxHealth or 0
+    if not db.colorTotems or limit <= 0 or f.friendly then return end
+    if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then return end
+    local ok, maxHP = pcall(UnitHealthMax, f.unit)
+    if not ok or not issecret(maxHP) then return end -- readable values are handled by IsTotem
+    local okP, player = pcall(UnitIsPlayer, f.unit)
+    if okP and readable(player) and player then return end
+    local okR, reaction = pcall(UnitReaction, f.unit, "player")
+    if okR and readable(reaction) and reaction == 4 then return end
+    local r, g, b = C("totem")
+    local key = string.format("%d|%.3f,%.3f,%.3f", limit, r, g, b)
+    local curves = tintCurves[key]
+    if not curves then
+        local function make(low, high)
+            local c = C_CurveUtil.CreateColorCurve()
+            if c.SetType and Enum.LuaCurveType then c:SetType(Enum.LuaCurveType.Step) end
+            c:AddPoint(0, low)
+            c:AddPoint(limit + 0.5, high)
+            return c
+        end
+        curves = {
+            bar = make(CreateColor(r, g, b, 1), CreateColor(0, 0, 0, 0)),
+            text = make(CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, 1)),
+        }
+        tintCurves[key] = curves
+    end
+    if pcall(function() tint:SetVertexColor(curves.bar:Evaluate(maxHP):GetRGBA()) end) then
+        tint:Show()
+        pcall(function() f.threat:SetAlpha(select(4, curves.text:Evaluate(maxHP):GetRGBA())) end)
+    end
+end
+
+local UpdateThreatInner
 local function UpdateThreat(f)
+    UpdateThreatInner(f)
+    pcall(TotemTint, f)
+end
+
+UpdateThreatInner = function(f)
     local unit = f.unit
     if db.colorTotems and IsTotem(unit) then -- totems: their own colour, no threat tint
         f.threat:Hide()
@@ -1643,6 +1715,7 @@ function ns.Report()
         end
         out("target totem check:", "type", k(UnitCreatureType, "target"), "| name", k(UnitName, "target"),
             "| guid", k(UnitGUID, "target") ~= "secret" and "readable" or "secret",
+            "| max hp", k(UnitHealthMax, "target"),
             "| npc id", tostring(NpcID("target")), "| counts as totem", tostring(IsTotem("target")))
     end
 
