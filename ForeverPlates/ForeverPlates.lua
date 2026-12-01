@@ -108,6 +108,7 @@ ns.DEFAULTS = {
     auraMax = 5,
     auraWidth = 22,
     auraHeight = 16,
+    gameAuraScale = 1,     -- size of the game's own debuff/buff icons (1 = the game's size)
     auraSide = "right",    -- "right" | "center" | "left"
     auraTimerSize = 11,
     auraStacks = true,
@@ -477,12 +478,15 @@ local function PlaceRow(row, f, used, side, lift, prev)
         end
         return w + 2, true
     end
+    local okK, k = pcall(function() return f.health:GetEffectiveScale() / row:GetEffectiveScale() end)
+    k = okK and not issecret(k) and k and k > 0 and k or 1
+    local y = (2 + lift) * k
     if side == "left" then
-        row:SetPoint("BOTTOMLEFT", f.health, "TOPLEFT", used, 2 + lift)
+        row:SetPoint("BOTTOMLEFT", f.health, "TOPLEFT", used, y)
     elseif side == "center" then
-        row:SetPoint("BOTTOM", f.health, "TOP", used, 2 + lift)
+        row:SetPoint("BOTTOM", f.health, "TOP", used, y)
     else
-        row:SetPoint("BOTTOMRIGHT", f.health, "TOPRIGHT", -used, 2 + lift)
+        row:SetPoint("BOTTOMRIGHT", f.health, "TOPRIGHT", -used, y)
     end
     return w + 2, true
 end
@@ -515,6 +519,7 @@ AnchorGameAuras = function(af, f)
         local side = isBuff and db.buffSide or db.auraSide
         local lift = (side == threatSide) and (db.threatSize + 4) or 0
         pcall(row.SetAlpha, row, (isBuff and db.showBuffs and not f.friendly or (not isBuff and db.showAuras)) and 1 or 0)
+        pcall(row.SetScale, row, db.gameAuraScale or 1)
         local okP, step, byEdge = pcall(PlaceRow, row, f, used[side] or 0, side, lift, edgeRow[side])
         if okP then
             used[side] = (used[side] or 0) + step
@@ -552,6 +557,7 @@ local function ReturnGameAuras(f)
         af:SetAlpha(1)
         for row, pts in pairs(loan.rowPoints) do
             rowOwner[row] = nil
+            pcall(row.SetScale, row, 1)
             row:ClearAllPoints()
             for _, pt in ipairs(pts) do row:SetPoint(unpack(pt)) end
         end
@@ -1373,7 +1379,10 @@ local function UpdateAuras(f)
     end
     for i = buffs + 1, #f.buffIcons do f.buffIcons[i]:Hide() end
     local threatSide = (db.showThreat and not f.friendly) and db.threatPos or nil
-    ns.LayoutAuraRow(f, buffs, f.buffIcons, db.buffSide, db.buffSide == threatSide and (db.threatSize + 4) or 0)
+    local buffLift = db.buffSide == threatSide and (db.threatSize + 4) or 0
+    -- our own buffs on the same side as our own debuffs: a row higher, never on top of them
+    if shown > 0 and db.buffSide == db.auraSide then buffLift = buffLift + db.auraHeight + AURA_GAP end
+    ns.LayoutAuraRow(f, buffs, f.buffIcons, db.buffSide, buffLift)
 end
 
 -- Cast bar ---------------------------------------------------------------------
