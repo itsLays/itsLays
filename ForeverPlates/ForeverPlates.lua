@@ -108,7 +108,6 @@ ns.DEFAULTS = {
     auraMax = 5,
     auraWidth = 22,
     auraHeight = 16,
-    gameAuraScale = 1,     -- size of the game's own debuff/buff icons (1 = the game's size)
     auraSide = "right",    -- "right" | "center" | "left"
     auraTimerSize = 11,
     auraStacks = true,
@@ -491,6 +490,38 @@ local function PlaceRow(row, f, used, side, lift, prev)
     return w + 2, true
 end
 
+-- The Icon width/height sliders also size the game's own icons: each icon is
+-- resized (its picture cropped to fit, like ours), then the game's row lays
+-- them out again so they sit side by side at the new size.
+local gameIconSize = setmetatable({}, { __mode = "k" }) -- icon -> its original { w, h }
+
+local function SizeGameIcons(row)
+    local w, h = db.auraWidth, db.auraHeight
+    local changed = false
+    for _, c in ipairs({ row:GetChildren() }) do
+        local okS, cw, ch = pcall(function() return c:GetWidth(), c:GetHeight() end)
+        if okS and not issecret(cw) and not issecret(ch) and cw and ch and cw > 0 and cw < 80 then
+            if not gameIconSize[c] then gameIconSize[c] = { cw, ch } end
+            if math.abs(cw - w) > 0.01 or math.abs(ch - h) > 0.01 then
+                if pcall(c.SetSize, c, w, h) then changed = true end
+            end
+            local icon = c.Icon or c.icon
+            if type(icon) == "table" and icon.SetTexCoord then
+                pcall(function()
+                    icon:ClearAllPoints()
+                    icon:SetPoint("TOPLEFT", c, "TOPLEFT", 1, -1)
+                    icon:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -1, 1)
+                    -- crop the square picture to the icon's shape so it isn't squashed
+                    local crop = math.max(0, (1 - math.min(1, h / w)) / 2) * 0.84
+                    local cropX = math.max(0, (1 - math.min(1, w / h)) / 2) * 0.84
+                    icon:SetTexCoord(0.08 + cropX, 0.92 - cropX, 0.08 + crop, 0.92 - crop)
+                end)
+            end
+        end
+    end
+    if changed and type(row.Layout) == "function" then pcall(row.Layout, row) end
+end
+
 AnchorGameAuras = function(af, f)
     anchoring = true
     local ok, err = pcall(function()
@@ -515,11 +546,11 @@ AnchorGameAuras = function(af, f)
             local okW, errW = pcall(WatchRow, row, af, loan)
             if not okW then NoteAnchorError("watch row", errW) end
         end
+        pcall(SizeGameIcons, row)
         local isBuff = row == buffRow
         local side = isBuff and db.buffSide or db.auraSide
         local lift = (side == threatSide) and (db.threatSize + 4) or 0
         pcall(row.SetAlpha, row, (isBuff and db.showBuffs and not f.friendly or (not isBuff and db.showAuras)) and 1 or 0)
-        pcall(row.SetScale, row, db.gameAuraScale or 1)
         local okP, step, byEdge = pcall(PlaceRow, row, f, used[side] or 0, side, lift, edgeRow[side])
         if okP then
             used[side] = (used[side] or 0) + step
@@ -557,7 +588,13 @@ local function ReturnGameAuras(f)
         af:SetAlpha(1)
         for row, pts in pairs(loan.rowPoints) do
             rowOwner[row] = nil
-            pcall(row.SetScale, row, 1)
+            for icon, size in pairs(gameIconSize) do
+                if icon:GetParent() == row then
+                    pcall(icon.SetSize, icon, size[1], size[2])
+                    gameIconSize[icon] = nil
+                end
+            end
+            if type(row.Layout) == "function" then pcall(row.Layout, row) end
             row:ClearAllPoints()
             for _, pt in ipairs(pts) do row:SetPoint(unpack(pt)) end
         end
