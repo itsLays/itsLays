@@ -404,6 +404,7 @@ end
 ns.MeasureRow = MeasureRow
 
 local AnchorGameAuras
+local AnchorGameAurasSoon
 
 local function WatchRow(row, af, loan)
     if row == af then return end
@@ -423,6 +424,20 @@ local function WatchRow(row, af, loan)
             local owner = holder and borrowedBy[holder]
             if owner and not anchoring then AnchorGameAuras(holder, owner) end
         end)
+        -- a new aura makes a row grow without moving it, so the rows next to it
+        -- (debuffs beside crowd control, e.g. Moonfire beside Entangling Roots) must move
+        pcall(row.HookScript, row, "OnSizeChanged", function(self)
+            local holder = rowOwner[self]
+            local owner = holder and borrowedBy[holder]
+            if owner and not anchoring then AnchorGameAurasSoon(holder, owner) end
+        end)
+        if type(row.Layout) == "function" then
+            pcall(hooksecurefunc, row, "Layout", function(self)
+                local holder = rowOwner[self]
+                local owner = holder and borrowedBy[holder]
+                if owner and not anchoring then AnchorGameAurasSoon(holder, owner) end
+            end)
+        end
     end
 end
 
@@ -434,7 +449,7 @@ end
 -- Places one row. First try lining up the icons we can measure; if Forever hides
 -- their positions, pin the row by its edge instead (the lists shrink to fit their
 -- icons, so the edge is where the icons end).
-local function PlaceRow(row, f, used, side, lift)
+local function PlaceRow(row, f, used, side, lift, prev)
     local okM, left, width, bottom = pcall(MeasureRow, row)
     if okM and left and not issecret(left) and not issecret(width) and not issecret(bottom) then
         local k = f.health:GetEffectiveScale() / row:GetEffectiveScale()
@@ -451,6 +466,17 @@ local function PlaceRow(row, f, used, side, lift)
     end
     if not okM then NoteAnchorError("measure", left) end
     row:ClearAllPoints()
+    local okW, w = pcall(row.GetWidth, row)
+    w = okW and not issecret(w) and w or 0
+    if prev then
+        -- can't measure: line it up against the row before it, edge to edge
+        if side == "right" then
+            row:SetPoint("BOTTOMRIGHT", prev, "BOTTOMLEFT", -2, 0)
+        else
+            row:SetPoint("BOTTOMLEFT", prev, "BOTTOMRIGHT", 2, 0)
+        end
+        return w + 2, true
+    end
     if side == "left" then
         row:SetPoint("BOTTOMLEFT", f.health, "TOPLEFT", used, 2 + lift)
     elseif side == "center" then
@@ -458,8 +484,7 @@ local function PlaceRow(row, f, used, side, lift)
     else
         row:SetPoint("BOTTOMRIGHT", f.health, "TOPRIGHT", -used, 2 + lift)
     end
-    local okW, w = pcall(row.GetWidth, row)
-    return (okW and not issecret(w) and w or 0) + 2
+    return w + 2, true
 end
 
 AnchorGameAuras = function(af, f)
@@ -480,7 +505,7 @@ AnchorGameAuras = function(af, f)
     local okB, buffRow = pcall(function() return af.BuffListFrame end)
     buffRow = okB and buffRow or nil
     local threatSide = (db.showThreat and not f.friendly) and db.threatPos or nil
-    local loan, used = lent[f], { }
+    local loan, used, edgeRow = lent[f], { }, { }
     for _, row in ipairs(rows) do
         if loan then
             local okW, errW = pcall(WatchRow, row, af, loan)
@@ -490,9 +515,10 @@ AnchorGameAuras = function(af, f)
         local side = isBuff and db.buffSide or db.auraSide
         local lift = (side == threatSide) and (db.threatSize + 4) or 0
         pcall(row.SetAlpha, row, (isBuff and db.showBuffs and not f.friendly or (not isBuff and db.showAuras)) and 1 or 0)
-        local okP, step = pcall(PlaceRow, row, f, used[side] or 0, side, lift)
+        local okP, step, byEdge = pcall(PlaceRow, row, f, used[side] or 0, side, lift, edgeRow[side])
         if okP then
             used[side] = (used[side] or 0) + step
+            if byEdge then edgeRow[side] = row end
         else
             NoteAnchorError("place row", step)
         end
@@ -502,9 +528,12 @@ end
 
 -- The game lays its icons out after its own aura update, which can run after ours,
 -- so line them up again on the next frame too.
-local function AnchorGameAurasSoon(af, f)
+AnchorGameAurasSoon = function(af, f)
     AnchorGameAuras(af, f)
     C_Timer.After(0, function()
+        if borrowedBy[af] == f then AnchorGameAuras(af, f) end
+    end)
+    C_Timer.After(0.1, function()
         if borrowedBy[af] == f then AnchorGameAuras(af, f) end
     end)
 end
