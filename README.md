@@ -17,10 +17,3 @@
 </br><img align="left" alt="itsLays" target="_blank" width="25px" src="https://raw.githubusercontent.com/anuraghazra/anuraghazra/master/assets/twitter.svg"/> lol_lays
 
 </br>
-
-## STATS
-
-</br>
-
-[![GitHub Streak](http://github-readme-streak-stats.herokuapp.com?user=itsLays&theme=radical&ring=9F00DD&fire=DD2727)](https://git.io/streak-stats)
-[![GitHub Stats](https://github-readme-stats.vercel.app/api?username=itsLays&show_icons=true&count_private=true&include_all_commits=true&theme=radical)](https://github.com/itsLays/)
